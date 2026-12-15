@@ -24,16 +24,35 @@
     .loading-screen h1 span{color:#d4b274}
   </style>
   <script>
-    window.addEventListener('error', function(event) {
-      var message = document.getElementById('loading-message');
-      if (message) message.textContent = 'The game encountered a startup error. Please reload and try again.';
-      console.error('False Trails startup error:', event.message);
-    });
-    window.addEventListener('unhandledrejection', function(event) {
-      var message = document.getElementById('loading-message');
-      if (message) message.textContent = 'The game could not finish starting. Please reload and try again.';
-      console.error('False Trails startup error:', event.reason);
-    });
+    (function () {
+      function reportStartupError(reason, location) {
+        var detail = reason && reason.message ? reason.message : String(reason || 'Unknown startup error');
+        detail = detail.slice(0, 260);
+        if (location) detail += ' (' + location + ')';
+
+        var loading = document.getElementById('loading-screen');
+        var errorScreen = document.getElementById('error-screen');
+        var errorMessage = document.getElementById('error-message');
+        if (errorMessage) errorMessage.textContent = detail;
+        if (loading) loading.hidden = true;
+        if (errorScreen) errorScreen.hidden = false;
+
+        console.error('False Trails startup error:', detail, reason);
+      }
+
+      window.addEventListener('error', function (event) {
+        var location = '';
+        if (event.filename) {
+          var file = event.filename.split('/').pop();
+          location = file + (event.lineno ? ':' + event.lineno : '');
+        }
+        reportStartupError(event.error || event.message, location);
+      });
+
+      window.addEventListener('unhandledrejection', function (event) {
+        reportStartupError(event.reason, 'unhandled promise');
+      });
+    }());
   </script>
   <title>False Trails</title>
 </head>
