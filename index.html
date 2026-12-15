@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111511" />
+    <meta name="description" content="Step into the quiet market village of False Trails." />
+    <link rel="icon" href="data:," />
+    <title>False Trails</title>
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="world" aria-label="False Trails game world"></canvas>
+
+      <section id="loading-screen" class="screen" aria-live="polite">
+        <div class="loading-mark">FT</div>
+        <p class="eyebrow">A village waits beyond the trail</p>
+        <h1>False Trails</h1>
+        <p id="loading-message" class="muted">Preparing the village…</p>
+        <div class="loading-track"><span id="loading-progress"></span></div>
+      </section>
+
+      <section id="main-menu" class="screen menu-panel" hidden>
+        <div class="menu-copy">
+          <p class="eyebrow">A quiet beginning</p>
+          <h1>False<br /><span>Trails</span></h1>
+          <p class="menu-intro">The road ends here. The story is yours to find.</p>
+          <div class="menu-actions">
+            <button id="play-button" class="button button-primary">Enter the village <span aria-hidden="true">→</span></button>
+            <button id="settings-button" class="button button-quiet">Settings</button>
+          </div>
+          <p class="build-note">FIRST STEPS · EXPLORATION DEMO</p>
+        </div>
+        <div class="menu-corner">A L O N E &nbsp; I S &nbsp; N O T &nbsp; L O S T</div>
+      </section>
+
+      <section id="pause-menu" class="screen dialog-panel" hidden>
+        <div class="dialog-card">
+          <p class="eyebrow">Take a moment</p>
+          <h2>Paused</h2>
+          <button id="resume-button" class="button button-primary">Return to the village</button>
+          <button id="pause-settings-button" class="button button-quiet">Settings</button>
+          <button id="menu-button" class="button button-quiet">Return to title</button>
+        </div>
+      </section>
+
+      <section id="settings-panel" class="screen dialog-panel" hidden>
+        <div class="dialog-card settings-card">
+          <p class="eyebrow">Make the road your own</p>
+          <h2>Settings</h2>
+          <label class="setting-row" for="sensitivity">
+            <span>Mouse sensitivity <output id="sensitivity-value">1.5</output></span>
+            <input id="sensitivity" type="range" min="0.5" max="4" step="0.1" value="1.5" />
+          </label>
+          <label class="setting-row" for="volume">
+            <span>Sound volume <output id="volume-value">60%</output></span>
+            <input id="volume" type="range" min="0" max="100" step="1" value="60" />
+          </label>
+          <button id="settings-back-button" class="button button-primary">Back</button>
+        </div>
+      </section>
+
+      <section id="inventory-panel" class="screen dialog-panel" hidden>
+        <div class="dialog-card inventory-card">
+          <p class="eyebrow">What you carry</p>
+          <h2>Satchel</h2>
+          <div id="inventory-items" class="inventory-items">
+            <p class="muted">Nothing yet. The village may have left something behind.</p>
+          </div>
+          <button id="inventory-close-button" class="button button-primary">Close <span class="keycap">I</span></button>
+        </div>
+      </section>
+
+      <div id="hud" hidden>
+        <div class="hud-top">
+          <section class="objective-card" aria-label="Current objective">
+            <p class="eyebrow">The First Steps</p>
+            <p id="objective-current" class="objective-current">Explore the market village</p>
+            <div class="objective-list">
+              <span id="objective-explore" class="objective-step">○ &nbsp;Explore the village</span>
+              <span id="objective-well" class="objective-step">○ &nbsp;Find an interesting place</span>
+              <span id="objective-token" class="objective-step">○ &nbsp;Discover the keepsake</span>
+            </div>
+          </section>
+          <button id="hud-inventory-button" class="inventory-button" title="Open satchel (I)">Satchel <span class="keycap">I</span></button>
+        </div>
+        <section class="vitals" aria-label="Player status">
+          <div class="vital"><span>VIGOR</span><div class="meter"><i id="health-fill" class="health-fill"></i></div></div>
+          <div class="vital"><span>STAMINA</span><div class="meter"><i id="stamina-fill" class="stamina-fill"></i></div></div>
+        </section>
+        <div id="interaction-hint" class="interaction-hint" hidden><span class="keycap">E</span><span id="interaction-label">Examine</span></div>
+        <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><b></b></div>
+        <div class="control-hints">WASD move <span>·</span> Mouse look <span>·</span> Space jump <span>·</span> R sprint <span>·</span> Shift dash <span>·</span> E interact <span>·</span> Esc pause</div>
+      </div>
+
+      <div id="toast" class="toast" aria-live="polite" hidden></div>
+      <div id="lore-card" class="lore-card" aria-live="polite" hidden>
+        <span class="eyebrow">A market tale</span>
+        <p>They say the old well never runs dry. In hard winters, the water tastes faintly of apples—and every lost traveler finds the road home.</p>
+        <button id="lore-close-button" class="button button-quiet">Keep exploring</button>
+      </div>
+      <div id="error-screen" class="screen dialog-panel" hidden>
+        <div class="dialog-card">
+          <p class="eyebrow">The trail is blocked</p>
+          <h2>Could not load the village</h2>
+          <p id="error-message" class="muted">Please reload and try again.</p>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
