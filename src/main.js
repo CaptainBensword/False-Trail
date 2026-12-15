@@ -712,7 +712,7 @@ function updateInventory() {
 function dash() {
   const now = performance.now() / 1000;
   const dashCost = 22;
-  if (state.mode !== 'playing' || player.stamina < dashCost) return;
+  if (state.mode !== 'playing' || state.dialogueOpen || state.loreOpen || player.stamina < dashCost) return;
 
   player.dashDirection.copy(getLookDirection());
   player.stamina = Math.max(0, player.stamina - dashCost);
@@ -751,6 +751,7 @@ function castSpell() {
 }
 
 function updateSpells(dt) {
+  if (state.mode !== 'playing') return;
   for (let i = activeSpells.length - 1; i >= 0; i -= 1) {
     const spell = activeSpells[i];
     spell.position.addScaledVector(spell.userData.direction, 19 * dt);
@@ -807,7 +808,7 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('mousemove', (event) => {
   if (state.mode !== 'playing' || document.pointerLockElement !== canvas) return;
   player.yaw -= event.movementX * state.sensitivity * 0.001;
-  player.pitch = THREE.MathUtils.clamp(player.pitch - event.movementY * state.sensitivity * 0.001, -1.25, 1.25);
+  player.pitch = THREE.MathUtils.clamp(player.pitch - event.movementY * state.sensitivity * 0.001, -1.48, 1.48);
 });
 
 document.addEventListener('keydown', (event) => {
@@ -823,6 +824,8 @@ document.addEventListener('keydown', (event) => {
     else if (state.mode === 'settings') closeSettings();
     return;
   }
+
+  if (state.dialogueOpen || state.loreOpen) return;
 
   if (state.mode === 'playing') {
     if (event.code === 'KeyW' && !event.repeat) {
