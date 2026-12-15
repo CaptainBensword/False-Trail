@@ -104,8 +104,9 @@
           <p class="menu-description">A village, a thousand little stories, and a path leading somewhere beyond the hills. Take your first steps into the world.</p>
           <div class="menu-actions">
             <button id="play-button" class="button button-primary"><span>Begin your journey</span><b aria-hidden="true">→</b></button>
-            <button id="settings-button" class="button button-quiet"><span class="button-icon">⚙</span> Settings</button>
+            <button id="settings-button" class="button button-quiet">Settings</button>
           </div>
+          <div class="click-to-begin"><span class="click-pulse"></span> CLICK ANYWHERE TO BEGIN</div>
           <div class="menu-controls"><span class="keycap">W A S D</span> MOVE <i></i> <span class="keycap">MOUSE</span> LOOK <i></i> <span class="keycap">ESC</span> PAUSE</div>
         </div>
         <aside class="menu-aside">
@@ -159,6 +160,7 @@
           <p class="eyebrow">THE FIRST STEPS</p>
           <p id="objective-current" class="objective-current">Explore the market village</p>
           <div class="objective-list">
+            <span id="objective-villager" class="objective-step">○ &nbsp;Meet the village guide</span>
             <span id="objective-explore" class="objective-step">○ &nbsp;Explore the village</span>
             <span id="objective-well" class="objective-step">○ &nbsp;Find an interesting place</span>
             <span id="objective-token" class="objective-step">○ &nbsp;Discover the keepsake</span>
@@ -170,18 +172,25 @@
         <div class="vital"><span>VIGOR</span><div class="meter"><i id="health-fill" class="health-fill"></i></div></div>
         <div class="vital"><span>STAMINA</span><div class="meter"><i id="stamina-fill" class="stamina-fill"></i></div></div>
       </section>
-      <div id="interaction-hint" class="interaction-hint" hidden><span class="keycap">E</span><span id="interaction-label">Examine</span></div>
+      <div id="interaction-hint" class="interaction-hint" hidden><span class="keycap">CLICK</span><span id="interaction-label">Talk</span></div>
+      <div id="npc-nameplate" class="npc-nameplate" hidden><strong>MARA</strong><span>VILLAGE GUIDE</span></div>
       <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><b></b></div>
-      <div class="control-hints"><span>WASD</span> MOVE <i></i> <span>MOUSE</span> LOOK <i></i> <span>SPACE</span> JUMP <i></i> <span>R</span> SPRINT <i></i> <span>SHIFT</span> DASH <i></i> <span>E</span> INTERACT <i></i> <span>ESC</span> PAUSE</div>
+      <div class="control-hints"><span>WASD</span> MOVE <i></i> <span>MOUSE</span> LOOK <i></i> <span>SPACE</span> JUMP <i></i> <span>R</span> SPRINT <i></i> <span>SHIFT</span> DASH <i></i> <span>E</span> SPELL <i></i> <span>CLICK</span> TALK / EXAMINE <i></i> <span>ESC</span> PAUSE</div>
     </div>
 
     <div id="toast" class="toast" aria-live="polite" hidden></div>
-    <div id="lore-card" class="lore-card" aria-live="polite" hidden>
-      <span class="eyebrow">A MARKET TALE</span>
+    <section id="npc-dialog" class="world-dialog" aria-live="polite" hidden>
+      <p class="eyebrow">THE MARKET VILLAGE</p>
+      <h2 id="npc-dialog-name">Mara</h2>
+      <p id="npc-dialog-text"></p>
+      <span class="popup-dismiss">CLICK ANYWHERE TO CONTINUE</span>
+    </section>
+    <section id="lore-card" class="world-dialog lore-card" aria-live="polite" hidden>
+      <p class="eyebrow">A MARKET TALE</p>
       <h2>The old well</h2>
       <p>They say the old well never runs dry. In hard winters, the water tastes faintly of apples—and every lost traveler finds the road home.</p>
-      <button id="lore-close-button" class="button button-quiet">Keep exploring <span aria-hidden="true">→</span></button>
-    </div>
+      <span class="popup-dismiss">CLICK ANYWHERE TO CONTINUE</span>
+    </section>
     <div id="error-screen" class="screen dialog-panel" hidden>
       <div class="dialog-card">
         <p class="eyebrow">THE TRAIL IS BLOCKED</p>

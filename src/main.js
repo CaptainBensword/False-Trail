@@ -55,8 +55,10 @@ const player = {
   sprintDoubleTap: false,
   lastWPress: 0,
   dashUntil: 0,
-  dashCooldownUntil: 0,
   dashDirection: new THREE.Vector3(),
+  bobPhase: 0,
+  bobAmount: 0,
+  spellCooldownUntil: 0,
 };
 
 const state = {
@@ -73,13 +75,18 @@ const state = {
   audio: null,
   toastTimeout: null,
   loreOpen: false,
+  dialogueOpen: false,
+  metVillager: false,
 };
 
 const spawn = new THREE.Vector3(0, 8, 20);
 const loadingStartedAt = performance.now();
 const wellPosition = new THREE.Vector3(0, 8, 0);
 const keepsakePosition = new THREE.Vector3(4.5, 8.15, 0.8);
+const villagerPosition = new THREE.Vector3(-2.6, 8, 13.5);
 let keepsake;
+let villager;
+const activeSpells = [];
 let loadingProgress = 0;
 
 function showScreen(name) {
@@ -198,6 +205,64 @@ function createKeepsake() {
   return group;
 }
 
+function createVillager() {
+  const group = new THREE.Group();
+  group.name = 'Mara - Village Guide';
+
+  const robeMaterial = new THREE.MeshStandardMaterial({ color: '#8a3d37', roughness: 0.92 });
+  const cloakMaterial = new THREE.MeshStandardMaterial({ color: '#45384a', roughness: 1 });
+  const trimMaterial = new THREE.MeshStandardMaterial({ color: '#d0ad73', metalness: 0.18, roughness: 0.7 });
+  const skinMaterial = new THREE.MeshStandardMaterial({ color: '#c98e69', roughness: 0.95 });
+  const hairMaterial = new THREE.MeshStandardMaterial({ color: '#352b2a', roughness: 1 });
+  const bootMaterial = new THREE.MeshStandardMaterial({ color: '#302a2a', roughness: 1 });
+  const eyeMaterial = new THREE.MeshBasicMaterial({ color: '#211b1b' });
+
+  const addMesh = (geometry, material, position, name) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(...position);
+    mesh.name = name;
+    group.add(mesh);
+    return mesh;
+  };
+
+  const torso = addMesh(new THREE.CapsuleGeometry(0.29, 0.62, 4, 10), robeMaterial, [0, 0.98, 0], 'Mara tunic');
+  torso.scale.set(1, 1, 0.82);
+  const cloak = addMesh(new THREE.ConeGeometry(0.43, 0.92, 9, 1, true), cloakMaterial, [0, 0.89, -0.12], 'Mara travel cloak');
+  cloak.rotation.x = Math.PI;
+  const collar = addMesh(new THREE.TorusGeometry(0.25, 0.035, 6, 18), trimMaterial, [0, 1.28, 0], 'Mara collar');
+  collar.rotation.x = Math.PI / 2;
+  const belt = addMesh(new THREE.TorusGeometry(0.275, 0.035, 6, 18), trimMaterial, [0, 0.76, 0], 'Mara belt');
+  belt.rotation.x = Math.PI / 2;
+
+  addMesh(new THREE.CapsuleGeometry(0.105, 0.44, 3, 8), skinMaterial, [-0.36, 1.03, 0.02], 'Mara left arm').rotation.z = -0.14;
+  addMesh(new THREE.CapsuleGeometry(0.105, 0.44, 3, 8), skinMaterial, [0.36, 1.03, 0.02], 'Mara right arm').rotation.z = 0.14;
+  addMesh(new THREE.SphereGeometry(0.115, 10, 8), skinMaterial, [-0.38, 0.76, 0.06], 'Mara left hand');
+  addMesh(new THREE.SphereGeometry(0.115, 10, 8), skinMaterial, [0.38, 0.76, 0.06], 'Mara right hand');
+  addMesh(new THREE.CapsuleGeometry(0.115, 0.38, 3, 8), bootMaterial, [-0.145, 0.29, 0], 'Mara left boot');
+  addMesh(new THREE.CapsuleGeometry(0.115, 0.38, 3, 8), bootMaterial, [0.145, 0.29, 0], 'Mara right boot');
+
+  addMesh(new THREE.SphereGeometry(0.235, 16, 12), skinMaterial, [0, 1.55, 0.035], 'Mara face');
+  const hair = addMesh(new THREE.SphereGeometry(0.244, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMaterial, [0, 1.65, -0.015], 'Mara hair');
+  hair.scale.set(1, 0.8, 1.02);
+  addMesh(new THREE.SphereGeometry(0.035, 8, 6), skinMaterial, [0, 1.51, 0.245], 'Mara nose');
+  addMesh(new THREE.SphereGeometry(0.025, 8, 6), eyeMaterial, [-0.082, 1.57, 0.224], 'Mara left eye');
+  addMesh(new THREE.SphereGeometry(0.025, 8, 6), eyeMaterial, [0.082, 1.57, 0.224], 'Mara right eye');
+
+  const marker = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.105, 0),
+    new THREE.MeshStandardMaterial({ color: '#e0bd7c', emissive: '#a66a2d', emissiveIntensity: 1.1, roughness: 0.35 }),
+  );
+  marker.position.set(0, 2.16, 0);
+  marker.name = 'Mara marker';
+  group.add(marker);
+  group.add(new THREE.PointLight('#e3bd78', 0.7, 3.5));
+
+  group.position.copy(villagerPosition);
+  group.rotation.y = Math.atan2(spawn.x - villagerPosition.x, spawn.z - villagerPosition.z);
+  worldScene.add(group);
+  return { group, marker, baseY: villagerPosition.y };
+}
+
 function buildCollision() {
   colliders.length = 0;
   groundMeshes.length = 0;
@@ -284,7 +349,10 @@ function loadVillage() {
       if (wellGround !== null) wellPosition.y = wellGround;
       const keepsakeGround = findGround(keepsakePosition.x, keepsakePosition.z, spawn.y + 5);
       if (keepsakeGround !== null) keepsakePosition.y = keepsakeGround + 0.15;
+      const villagerGround = findGround(villagerPosition.x, villagerPosition.z, spawn.y + 5);
+      villagerPosition.y = villagerGround !== null ? villagerGround : spawn.y;
       keepsake = createKeepsake();
+      villager = createVillager();
       state.loaded = true;
       loadingProgress = 1;
       $('loading-message').textContent = 'The village is ready.';
@@ -332,6 +400,11 @@ function startGame() {
   state.explored = false;
   state.foundWell = false;
   state.foundToken = false;
+  state.metVillager = false;
+  state.dialogueOpen = false;
+  state.loreOpen = false;
+  $('npc-dialog').hidden = true;
+  $('lore-card').hidden = true;
   state.inventory = [];
   player.position.copy(spawn);
   player.velocityY = 0;
@@ -343,6 +416,11 @@ function startGame() {
   player.stamina = 100;
   player.health = 100;
   player.sprintDoubleTap = false;
+  player.bobPhase = 0;
+  player.bobAmount = 0;
+  player.spellCooldownUntil = 0;
+  player.dashUntil = 0;
+  player.velocityY = 0;
   if (keepsake) keepsake.visible = true;
   updateObjectives();
   updateInventory();
@@ -395,7 +473,7 @@ function moveHorizontal(dx, dz) {
 }
 
 function updatePlayer(dt, now) {
-  if (state.mode !== 'playing') return;
+  if (state.mode !== 'playing' || state.dialogueOpen || state.loreOpen) return;
 
   const forwardInput = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'));
   const sideInput = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'));
@@ -403,64 +481,88 @@ function updatePlayer(dt, now) {
   const moving = inputLength > 0;
   const wantsSprint = moving && (pressed.has('KeyR') || (player.sprintDoubleTap && pressed.has('KeyW')));
   const sprinting = wantsSprint && player.stamina > 0;
+  const dashing = now < player.dashUntil;
+
   if (sprinting) player.stamina = Math.max(0, player.stamina - 19 * dt);
-  else player.stamina = Math.min(100, player.stamina + 13 * dt);
+  else player.stamina = Math.min(100, player.stamina + 15 * dt);
 
   const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
   const direction = new THREE.Vector3();
-  if (moving) {
-    direction.addScaledVector(forward, forwardInput).addScaledVector(right, sideInput).normalize();
-  }
+  if (moving) direction.addScaledVector(forward, forwardInput).addScaledVector(right, sideInput).normalize();
 
-  let speed = sprinting ? 6.8 : 4.1;
-  if (now < player.dashUntil) {
-    speed = 13;
-    direction.copy(player.dashDirection);
+  if (dashing) {
+    const dashSpeed = 18;
+    moveHorizontal(player.dashDirection.x * dashSpeed * dt, player.dashDirection.z * dashSpeed * dt);
+    player.position.y += player.dashDirection.y * dashSpeed * dt;
+  } else if (moving) {
+    const speed = sprinting ? 6.8 : 4.1;
+    moveHorizontal(direction.x * speed * dt, direction.z * speed * dt);
   }
-  if (moving || now < player.dashUntil) moveHorizontal(direction.x * speed * dt, direction.z * speed * dt);
 
   groundSampleTimer += dt;
   const groundMoved = Math.hypot(
     player.position.x - lastGroundSample.x,
     player.position.z - lastGroundSample.y,
   ) > 0.2;
-  if (groundSampleTimer >= 0.1 || groundMoved) {
+  if (groundSampleTimer >= 0.08 || groundMoved) {
     cachedGroundHeight = findGround(player.position.x, player.position.z, player.position.y);
     lastGroundSample.set(player.position.x, player.position.z);
     groundSampleTimer = 0;
   }
+
   const ground = cachedGroundHeight;
-  player.grounded = ground !== null && player.position.y <= ground + 0.06 && player.velocityY <= 0;
-  if (player.grounded) {
+  if (ground !== null && player.position.y <= ground + 0.035 && player.velocityY <= 0) {
     player.position.y = ground;
     player.velocityY = 0;
+    player.grounded = true;
   } else {
-    player.velocityY -= 22 * dt;
-    player.position.y += player.velocityY * dt;
+    player.grounded = false;
+    if (!dashing) {
+      player.velocityY -= 22 * dt;
+      player.position.y += player.velocityY * dt;
+    } else if (Math.abs(player.dashDirection.y) > 0.08) {
+      player.velocityY = player.dashDirection.y * 18 * 0.52;
+    }
     if (ground !== null && player.position.y <= ground) {
       player.position.y = ground;
       player.velocityY = 0;
       player.grounded = true;
+      player.dashUntil = 0;
     }
   }
 
   if (player.position.y < -8) {
     player.position.copy(spawn);
     player.velocityY = 0;
+    cachedGroundHeight = null;
     notify('You find your footing back on the village road.');
   }
 
-  camera.position.set(player.position.x, player.position.y + 1.62, player.position.z);
-  camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+  const bobTarget = moving && player.grounded && !dashing ? 1 : 0;
+  player.bobAmount = THREE.MathUtils.damp(player.bobAmount, bobTarget, 10, dt);
+  player.bobPhase += dt * (sprinting ? 14 : 10);
+  const bob = Math.sin(player.bobPhase * 2) * 0.042 * player.bobAmount;
+  const sway = Math.cos(player.bobPhase) * 0.016 * player.bobAmount;
+
+  camera.position.set(player.position.x + sway, player.position.y + 1.62 + bob, player.position.z);
+  camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bobPhase) * 0.006 * player.bobAmount, 'YXZ');
+  camera.updateMatrixWorld();
 
   if (keepsake?.visible) {
     keepsake.position.y = keepsakePosition.y + Math.sin(now * 2.1) * 0.1;
     keepsake.rotation.y += dt * 0.45;
   }
+  if (villager) {
+    villager.marker.rotation.y += dt * 1.2;
+    villager.marker.position.y = 2.16 + Math.sin(now * 2.4) * 0.07;
+    villager.group.position.y = villager.baseY + Math.sin(now * 1.4) * 0.012;
+  }
+
   updateObjectiveProgress();
   updateVitals();
   updateInteractionHint();
+  updateNpcNameplate();
 }
 
 function updateVitals() {
@@ -469,19 +571,24 @@ function updateVitals() {
 }
 
 function updateObjectives() {
+  $('objective-villager').classList.toggle('objective-complete', state.metVillager);
   $('objective-explore').classList.toggle('objective-complete', state.explored);
   $('objective-well').classList.toggle('objective-complete', state.foundWell);
   $('objective-token').classList.toggle('objective-complete', state.foundToken);
-  $('objective-explore').innerHTML = `${state.explored ? '✓' : '○'} &nbsp;Explore the village`;
-  $('objective-well').innerHTML = `${state.foundWell ? '✓' : '○'} &nbsp;Find an interesting place`;
-  $('objective-token').innerHTML = `${state.foundToken ? '✓' : '○'} &nbsp;Discover the keepsake`;
-  const current = !state.explored
-    ? 'Explore the market village'
-    : !state.foundWell
-      ? 'Find the old market well'
-      : !state.foundToken
-        ? 'Examine the keepsake nearby'
-        : 'The village has shared its first secret';
+  $('objective-villager').textContent = `${state.metVillager ? '✓' : '○'}  Meet the village guide`;
+  $('objective-explore').textContent = `${state.explored ? '✓' : '○'}  Explore the village`;
+  $('objective-well').textContent = `${state.foundWell ? '✓' : '○'}  Find the old market well`;
+  $('objective-token').textContent = `${state.foundToken ? '✓' : '○'}  Discover the keepsake`;
+
+  const current = !state.metVillager
+    ? 'Speak with the village guide'
+    : !state.explored
+      ? 'Explore the market village'
+      : !state.foundWell
+        ? 'Find the old market well'
+        : !state.foundToken
+          ? 'Examine the keepsake nearby'
+          : 'The village has shared its first secret';
   $('objective-current').textContent = current;
 }
 
@@ -498,14 +605,76 @@ function updateObjectiveProgress() {
   }
 }
 
-function updateInteractionHint() {
-  const closeEnough = player.position.distanceTo(keepsakePosition) < 3.2 && !state.foundToken;
-  $('interaction-hint').hidden = !closeEnough;
+function isLookingAtVillager() {
+  if (!villager || player.position.distanceTo(villager.group.position) > 6.2) return false;
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  raycaster.far = 6.2;
+  return raycaster.intersectObject(villager.group, true).length > 0;
 }
 
-function interact() {
-  if (state.mode !== 'playing' || state.foundToken) return;
-  if (player.position.distanceTo(keepsakePosition) >= 3.2) return;
+function isLookingAtKeepsake() {
+  if (!keepsake?.visible || player.position.distanceTo(keepsakePosition) > 3.8) return false;
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  raycaster.far = 3.8;
+  return raycaster.intersectObject(keepsake, true).length > 0;
+}
+
+function updateInteractionHint() {
+  const targetingVillager = isLookingAtVillager();
+  const targetingKeepsake = !targetingVillager && isLookingAtKeepsake();
+  $('interaction-hint').hidden = !(targetingVillager || targetingKeepsake);
+  if (targetingVillager) $('interaction-label').textContent = 'Speak with Mara';
+  else if (targetingKeepsake) $('interaction-label').textContent = 'Examine keepsake';
+}
+
+function updateNpcNameplate() {
+  const plate = $('npc-nameplate');
+  if (!villager || state.mode !== 'playing' || state.dialogueOpen || player.position.distanceTo(villager.group.position) > 11) {
+    plate.hidden = true;
+    return;
+  }
+  const point = villager.group.position.clone().add(new THREE.Vector3(0, 2.48, 0)).project(camera);
+  if (point.z < -1 || point.z > 1 || Math.abs(point.x) > 1.15 || Math.abs(point.y) > 1.15) {
+    plate.hidden = true;
+    return;
+  }
+  plate.hidden = false;
+  plate.style.left = `${(point.x * 0.5 + 0.5) * window.innerWidth}px`;
+  plate.style.top = `${(-point.y * 0.5 + 0.5) * window.innerHeight}px`;
+}
+
+function openVillagerDialogue() {
+  if (state.dialogueOpen) return;
+  state.dialogueOpen = true;
+  pressed.clear();
+  $('npc-dialog-name').textContent = 'Mara — Village Guide';
+  $('npc-dialog-text').textContent = state.metVillager
+    ? 'The old well is just beyond the stalls. Take your time here, traveler. There is more to this village than first meets the eye.'
+    : 'You look new to these roads. I’m Mara. Welcome to the market village. The old well sits near the heart of the place; the road beyond it leads out toward the hills.';
+  $('npc-dialog').hidden = false;
+  if (!state.metVillager) {
+    state.metVillager = true;
+    updateObjectives();
+    playChime(620);
+  }
+}
+
+function closeWorldPopups() {
+  if (state.dialogueOpen) {
+    state.dialogueOpen = false;
+    $('npc-dialog').hidden = true;
+    return true;
+  }
+  if (state.loreOpen) {
+    state.loreOpen = false;
+    $('lore-card').hidden = true;
+    return true;
+  }
+  return false;
+}
+
+function examineKeepsake() {
+  if (state.mode !== 'playing' || state.foundToken || !isLookingAtKeepsake()) return;
   state.foundToken = true;
   state.inventory.push({ name: 'Traveler’s keepsake', detail: 'A brass token found beside the old well.' });
   if (keepsake) keepsake.visible = false;
@@ -542,20 +711,66 @@ function updateInventory() {
 
 function dash() {
   const now = performance.now() / 1000;
-  if (now < player.dashCooldownUntil || player.stamina < 24) return;
-  const inputForward = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'));
-  const inputSide = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'));
-  const direction = new THREE.Vector3(
-    -Math.sin(player.yaw) * inputForward + Math.cos(player.yaw) * inputSide,
-    0,
-    -Math.cos(player.yaw) * inputForward - Math.sin(player.yaw) * inputSide,
-  );
-  if (direction.lengthSq() === 0) direction.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-  player.dashDirection.copy(direction.normalize());
-  player.stamina -= 24;
-  player.dashUntil = now + 0.22;
-  player.dashCooldownUntil = now + 1.35;
+  const dashCost = 22;
+  if (state.mode !== 'playing' || player.stamina < dashCost) return;
+
+  player.dashDirection.copy(getLookDirection());
+  player.stamina = Math.max(0, player.stamina - dashCost);
+  player.dashUntil = now + 0.18;
+  if (Math.abs(player.dashDirection.y) > 0.08) {
+    player.velocityY = player.dashDirection.y * 18 * 0.52;
+    player.grounded = false;
+  }
   playChime(430);
+}
+
+function castSpell() {
+  const now = performance.now() / 1000;
+  if (state.mode !== 'playing' || state.dialogueOpen || state.loreOpen || now < player.spellCooldownUntil) return;
+  player.spellCooldownUntil = now + 0.42;
+
+  const direction = getLookDirection();
+  const spell = new THREE.Group();
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.105, 12, 10),
+    new THREE.MeshBasicMaterial({ color: '#d9c9ff' }),
+  );
+  const halo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 10, 8),
+    new THREE.MeshBasicMaterial({ color: '#9777ed', transparent: true, opacity: 0.24, depthWrite: false }),
+  );
+  const glow = new THREE.PointLight('#a78bfa', 1.8, 3.8);
+  spell.add(orb, halo, glow);
+  spell.position.copy(camera.position).addScaledVector(direction, 0.72);
+  spell.userData.direction = direction;
+  spell.userData.life = 1.15;
+  spell.userData.maxLife = 1.15;
+  worldScene.add(spell);
+  activeSpells.push(spell);
+  playChime(590);
+}
+
+function updateSpells(dt) {
+  for (let i = activeSpells.length - 1; i >= 0; i -= 1) {
+    const spell = activeSpells[i];
+    spell.position.addScaledVector(spell.userData.direction, 19 * dt);
+    spell.userData.life -= dt;
+    const remaining = Math.max(0, spell.userData.life / spell.userData.maxLife);
+    spell.children[1].scale.setScalar(0.75 + (1 - remaining) * 0.9);
+    spell.children[1].material.opacity = 0.24 * remaining;
+    spell.children[2].intensity = 1.8 * remaining;
+    if (spell.userData.life <= 0) {
+      worldScene.remove(spell);
+      spell.traverse(object => {
+        if (object.isMesh) {
+          object.geometry.dispose();
+          if (Array.isArray(object.material)) object.material.forEach(material => material.dispose());
+          else object.material.dispose();
+        }
+      });
+      activeSpells.splice(i, 1);
+    }
+  }
 }
 
 function openInventory() {
@@ -573,7 +788,14 @@ function closeInventory() {
 }
 
 canvas.addEventListener('click', () => {
-  if (state.mode === 'playing' && document.pointerLockElement !== canvas) requestMouseCapture();
+  if (state.mode !== 'playing') return;
+  if (closeWorldPopups()) return;
+  if (document.pointerLockElement !== canvas) {
+    requestMouseCapture();
+    return;
+  }
+  if (isLookingAtVillager()) openVillagerDialogue();
+  else if (isLookingAtKeepsake()) examineKeepsake();
 });
 
 document.addEventListener('pointerlockchange', () => {
@@ -591,9 +813,8 @@ document.addEventListener('mousemove', (event) => {
 document.addEventListener('keydown', (event) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   if (event.code === 'Escape') {
-    if (state.loreOpen) {
-      state.loreOpen = false;
-      $('lore-card').hidden = true;
+    if (state.dialogueOpen || state.loreOpen) {
+      closeWorldPopups();
       return;
     }
     if (state.mode === 'playing') togglePause();
@@ -613,10 +834,10 @@ document.addEventListener('keydown', (event) => {
     if (event.code === 'Space' && player.grounded) {
       player.velocityY = 8.2;
       player.grounded = false;
-    } else if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+    } else if ((event.code === 'ShiftLeft' || event.code === 'ShiftRight') && !event.repeat) {
       dash();
     } else if (event.code === 'KeyE' && !event.repeat) {
-      interact();
+      castSpell();
     } else if (event.code === 'KeyI' && !event.repeat) {
       openInventory();
     }
@@ -640,6 +861,10 @@ window.addEventListener('resize', () => {
 });
 
 $('play-button').addEventListener('click', startGame);
+$('main-menu').addEventListener('click', event => {
+  if (event.target.closest('button, a, input, label')) return;
+  startGame();
+});
 $('resume-button').addEventListener('click', requestResume);
 $('settings-button').addEventListener('click', () => openSettings('menu'));
 $('pause-settings-button').addEventListener('click', () => openSettings('paused'));
@@ -655,10 +880,6 @@ $('menu-button').addEventListener('click', () => {
 });
 $('hud-inventory-button').addEventListener('click', openInventory);
 $('inventory-close-button').addEventListener('click', closeInventory);
-$('lore-close-button').addEventListener('click', () => {
-  state.loreOpen = false;
-  $('lore-card').hidden = true;
-});
 $('retry-button').addEventListener('click', () => window.location.reload());
 $('sensitivity').addEventListener('input', (event) => {
   state.sensitivity = Number(event.target.value);
@@ -693,6 +914,7 @@ function animate() {
   lastFrameTime = frameTime;
   const now = frameTime / 1000;
   updatePlayer(dt, now);
+  updateSpells(dt);
   updateMenuCamera(now);
   renderer.render(worldScene, camera);
 }

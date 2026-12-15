@@ -1,6 +1,6 @@
 # False Trails
 
-False Trails is a browser-based first-person exploration demo set in the Fantasy Market Village. Explore the village, find the old well, and examine a keepsake to uncover a local tale.
+False Trails is a browser-based first-person exploration demo set in the Fantasy Market Village. Meet Mara, explore the market village, find the old well, and examine a keepsake to uncover a local tale. Left-click Mara or the keepsake when you are close and looking at it. Click anywhere to dismiss dialogue and story cards.
 
 ## Run locally
 
@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Use a mouse and keyboard for the intended experience.
+Open the local URL printed by Vite. Use a mouse and keyboard for the intended experience. Click the title-screen background to begin, or use the Begin Your Journey button. E casts a magic spark; clicking a focused NPC or keepsake interacts with it.
 
 ## Controls
 
@@ -19,8 +19,8 @@ Open the local URL printed by Vite. Use a mouse and keyboard for the intended ex
 | Mouse | Look |
 | Space | Jump |
 | R or double-tap W | Sprint |
-| Shift | Dash (costs stamina; cooldown applies) |
-| E | Examine the keepsake when nearby |
+| Shift | Dash in the direction you are looking (costs stamina; no cooldown) |
+| E | Cast a magic spark in the direction you are looking |
 | I | Open or close your satchel |
 | Escape | Pause and release the mouse |
 
