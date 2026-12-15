@@ -788,9 +788,15 @@ function closeInventory() {
   requestMouseCapture();
 }
 
+document.addEventListener('click', event => {
+  if (state.mode === 'playing' && (state.dialogueOpen || state.loreOpen)) {
+    closeWorldPopups();
+    event.stopPropagation();
+  }
+}, true);
+
 canvas.addEventListener('click', () => {
   if (state.mode !== 'playing') return;
-  if (closeWorldPopups()) return;
   if (document.pointerLockElement !== canvas) {
     requestMouseCapture();
     return;
