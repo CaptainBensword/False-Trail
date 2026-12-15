@@ -21,13 +21,13 @@ camera.position.set(0, 12, 38);
 camera.lookAt(0, 8, 0);
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: false,
   powerPreference: 'low-power',
 });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
 
 worldScene.add(new THREE.HemisphereLight('#e5f0e2', '#4b493c', 2.1));
 const sunlight = new THREE.DirectionalLight('#fff0d3', 2.1);
@@ -39,10 +39,21 @@ const downRaycaster = new THREE.Raycaster();
 const colliders = [];
 const groundMeshes = [];
 const pressed = new Set();
-const worldUp = new THREE.Vector3(0, 1, 0);
+const COLLISION_CELL_SIZE = 8;
+const collisionGrid = new Map();
+const largeColliders = [];
+let collisionCheckSequence = 0;
 const lastGroundSample = new THREE.Vector2(Number.NaN, Number.NaN);
+const groundProbeOrigin = new THREE.Vector3();
+const groundProbeDirection = new THREE.Vector3(0, -1, 0);
+const moveForward = new THREE.Vector3();
+const moveRight = new THREE.Vector3();
+const moveDirection = new THREE.Vector3();
+const npcScreenPosition = new THREE.Vector3();
+const npcScreenOffset = new THREE.Vector3(0, 2.48, 0);
 let cachedGroundHeight = null;
 let groundSampleTimer = 1;
+let interactionRefreshTimer = 0;
 let lastFrameTime = performance.now();
 const player = {
   position: new THREE.Vector3(0, 8, 20),
@@ -54,7 +65,8 @@ const player = {
   stamina: 100,
   sprintDoubleTap: false,
   lastWPress: 0,
-  dashUntil: 0,
+  dashTimeRemaining: 0,
+  dashCooldownUntil: 0,
   dashDirection: new THREE.Vector3(),
   bobPhase: 0,
   bobAmount: 0,
@@ -318,6 +330,37 @@ function buildCollision() {
     if (size.x > 35 && size.z > 35 && size.y < 4) continue;
     if (colliders.length < 700) colliders.push(bounds);
   }
+  rebuildCollisionGrid();
+}
+
+function rebuildCollisionGrid() {
+  collisionGrid.clear();
+  largeColliders.length = 0;
+
+  for (const bounds of colliders) {
+    const minCellX = Math.floor(bounds.min.x / COLLISION_CELL_SIZE);
+    const maxCellX = Math.floor(bounds.max.x / COLLISION_CELL_SIZE);
+    const minCellZ = Math.floor(bounds.min.z / COLLISION_CELL_SIZE);
+    const maxCellZ = Math.floor(bounds.max.z / COLLISION_CELL_SIZE);
+    const cellCount = (maxCellX - minCellX + 1) * (maxCellZ - minCellZ + 1);
+
+    if (cellCount > 64) {
+      largeColliders.push(bounds);
+      continue;
+    }
+
+    for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
+      for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ += 1) {
+        const key = cellX + ":" + cellZ;
+        let bucket = collisionGrid.get(key);
+        if (!bucket) {
+          bucket = [];
+          collisionGrid.set(key, bucket);
+        }
+        bucket.push(bounds);
+      }
+    }
+  }
 }
 
 function loadVillage() {
@@ -419,7 +462,10 @@ function startGame() {
   player.bobPhase = 0;
   player.bobAmount = 0;
   player.spellCooldownUntil = 0;
-  player.dashUntil = 0;
+  player.dashTimeRemaining = 0;
+  player.dashCooldownUntil = 0;
+  player.dashDirection.set(0, 0, 0);
+  interactionRefreshTimer = 0;
   player.velocityY = 0;
   if (keepsake) keepsake.visible = true;
   updateObjectives();
@@ -449,27 +495,72 @@ function isBlocked(x, z, y = player.position.y) {
   const radius = 0.34;
   const playerBottom = y + 0.08;
   const playerTop = y + 1.72;
-  return colliders.some((box) => {
+  const minCellX = Math.floor((x - radius) / COLLISION_CELL_SIZE);
+  const maxCellX = Math.floor((x + radius) / COLLISION_CELL_SIZE);
+  const minCellZ = Math.floor((z - radius) / COLLISION_CELL_SIZE);
+  const maxCellZ = Math.floor((z + radius) / COLLISION_CELL_SIZE);
+  const checkId = ++collisionCheckSequence;
+
+  const overlaps = (box) => {
+    if (box._lastCollisionCheck === checkId) return false;
+    box._lastCollisionCheck = checkId;
     if (box.max.y < playerBottom || box.min.y > playerTop) return false;
     return x + radius > box.min.x && x - radius < box.max.x
       && z + radius > box.min.z && z - radius < box.max.z;
-  });
+  };
+
+  for (const box of largeColliders) {
+    if (overlaps(box)) return true;
+  }
+
+  for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
+    for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ += 1) {
+      const bucket = collisionGrid.get(cellX + ":" + cellZ);
+      if (!bucket) continue;
+      for (const box of bucket) {
+        if (overlaps(box)) return true;
+      }
+    }
+  }
+  return false;
 }
 
 function findGround(x, z, fromY) {
   if (!groundMeshes.length) return 0;
-  downRaycaster.set(new THREE.Vector3(x, fromY + 1.5, z), new THREE.Vector3(0, -1, 0));
+  groundProbeOrigin.set(x, fromY + 1.5, z);
+  downRaycaster.set(groundProbeOrigin, groundProbeDirection);
   downRaycaster.far = 14;
-  const hits = downRaycaster.intersectObjects(groundMeshes, true);
-  const hit = hits.find((item) => item.point.y <= fromY + 0.8);
-  return hit ? hit.point.y : null;
+  const hits = downRaycaster.intersectObjects(groundMeshes, false);
+  let nearestY = null;
+  for (const hit of hits) {
+    if (hit.point.y <= fromY + 0.8 && (nearestY === null || hit.point.y > nearestY)) {
+      nearestY = hit.point.y;
+    }
+  }
+  return nearestY;
 }
 
 function moveHorizontal(dx, dz) {
-  const nextX = player.position.x + dx;
-  if (!isBlocked(nextX, player.position.z)) player.position.x = nextX;
-  const nextZ = player.position.z + dz;
-  if (!isBlocked(player.position.x, nextZ)) player.position.z = nextZ;
+  const distance = Math.hypot(dx, dz);
+  const steps = Math.max(1, Math.ceil(distance / 0.14));
+  const stepX = dx / steps;
+  const stepZ = dz / steps;
+
+  for (let step = 0; step < steps; step += 1) {
+    const nextX = player.position.x + stepX;
+    if (!isBlocked(nextX, player.position.z)) player.position.x = nextX;
+    const nextZ = player.position.z + stepZ;
+    if (!isBlocked(player.position.x, nextZ)) player.position.z = nextZ;
+  }
+}
+
+function getLookDirection(target = new THREE.Vector3()) {
+  const cosPitch = Math.cos(player.pitch);
+  return target.set(
+    -Math.sin(player.yaw) * cosPitch,
+    Math.sin(player.pitch),
+    -Math.cos(player.yaw) * cosPitch,
+  ).normalize();
 }
 
 function updatePlayer(dt, now) {
@@ -481,54 +572,54 @@ function updatePlayer(dt, now) {
   const moving = inputLength > 0;
   const wantsSprint = moving && (pressed.has('KeyR') || (player.sprintDoubleTap && pressed.has('KeyW')));
   const sprinting = wantsSprint && player.stamina > 0;
-  const dashing = now < player.dashUntil;
+  const dashing = player.dashTimeRemaining > 0;
 
   if (sprinting) player.stamina = Math.max(0, player.stamina - 19 * dt);
   else player.stamina = Math.min(100, player.stamina + 15 * dt);
 
-  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-  const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-  const direction = new THREE.Vector3();
-  if (moving) direction.addScaledVector(forward, forwardInput).addScaledVector(right, sideInput).normalize();
+  moveForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  moveRight.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  moveDirection.set(0, 0, 0);
+  if (moving) {
+    moveDirection.addScaledVector(moveForward, forwardInput);
+    moveDirection.addScaledVector(moveRight, sideInput).normalize();
+  }
 
   if (dashing) {
-    const dashSpeed = 18;
-    moveHorizontal(player.dashDirection.x * dashSpeed * dt, player.dashDirection.z * dashSpeed * dt);
-    player.position.y += player.dashDirection.y * dashSpeed * dt;
+    const dashStep = Math.min(dt, player.dashTimeRemaining);
+    const dashDistance = 19 * dashStep;
+    moveHorizontal(player.dashDirection.x * dashDistance, player.dashDirection.z * dashDistance);
+    player.dashTimeRemaining = Math.max(0, player.dashTimeRemaining - dt);
+    if (player.dashTimeRemaining === 0) player.dashDirection.set(0, 0, 0);
   } else if (moving) {
     const speed = sprinting ? 6.8 : 4.1;
-    moveHorizontal(direction.x * speed * dt, direction.z * speed * dt);
+    moveHorizontal(moveDirection.x * speed * dt, moveDirection.z * speed * dt);
   }
 
   groundSampleTimer += dt;
   const groundMoved = Math.hypot(
     player.position.x - lastGroundSample.x,
     player.position.z - lastGroundSample.y,
-  ) > 0.2;
-  if (groundSampleTimer >= 0.08 || groundMoved) {
+  ) > 0.45;
+  if (groundSampleTimer >= 0.12 || groundMoved) {
     cachedGroundHeight = findGround(player.position.x, player.position.z, player.position.y);
     lastGroundSample.set(player.position.x, player.position.z);
     groundSampleTimer = 0;
   }
 
   const ground = cachedGroundHeight;
+  player.velocityY -= 22 * dt;
+  player.position.y += player.velocityY * dt;
   if (ground !== null && player.position.y <= ground + 0.035 && player.velocityY <= 0) {
     player.position.y = ground;
     player.velocityY = 0;
     player.grounded = true;
   } else {
     player.grounded = false;
-    if (!dashing) {
-      player.velocityY -= 22 * dt;
-      player.position.y += player.velocityY * dt;
-    } else if (Math.abs(player.dashDirection.y) > 0.08) {
-      player.velocityY = player.dashDirection.y * 18 * 0.52;
-    }
     if (ground !== null && player.position.y <= ground) {
       player.position.y = ground;
       player.velocityY = 0;
       player.grounded = true;
-      player.dashUntil = 0;
     }
   }
 
@@ -536,6 +627,7 @@ function updatePlayer(dt, now) {
     player.position.copy(spawn);
     player.velocityY = 0;
     cachedGroundHeight = null;
+    groundSampleTimer = 1;
     notify('You find your footing back on the village road.');
   }
 
@@ -561,13 +653,21 @@ function updatePlayer(dt, now) {
 
   updateObjectiveProgress();
   updateVitals();
-  updateInteractionHint();
-  updateNpcNameplate();
-}
 
+  interactionRefreshTimer -= dt;
+  if (interactionRefreshTimer <= 0) {
+    updateInteractionHint();
+    updateNpcNameplate();
+    interactionRefreshTimer = 0.05;
+  }
+}
 function updateVitals() {
-  $('health-fill').style.width = `${player.health}%`;
-  $('stamina-fill').style.width = `${player.stamina}%`;
+  const healthWidth = Math.round(player.health) + '%';
+  const staminaWidth = Math.round(player.stamina) + '%';
+  const health = $('health-fill');
+  const stamina = $('stamina-fill');
+  if (health.style.width !== healthWidth) health.style.width = healthWidth;
+  if (stamina.style.width !== staminaWidth) stamina.style.width = staminaWidth;
 }
 
 function updateObjectives() {
@@ -633,7 +733,7 @@ function updateNpcNameplate() {
     plate.hidden = true;
     return;
   }
-  const point = villager.group.position.clone().add(new THREE.Vector3(0, 2.48, 0)).project(camera);
+  const point = npcScreenPosition.copy(villager.group.position).add(npcScreenOffset).project(camera);
   if (point.z < -1 || point.z > 1 || Math.abs(point.x) > 1.15 || Math.abs(point.y) > 1.15) {
     plate.hidden = true;
     return;
@@ -712,15 +812,26 @@ function updateInventory() {
 function dash() {
   const now = performance.now() / 1000;
   const dashCost = 22;
-  if (state.mode !== 'playing' || state.dialogueOpen || state.loreOpen || player.stamina < dashCost) return;
+  if (state.mode !== 'playing' || state.dialogueOpen || state.loreOpen
+    || player.stamina < dashCost || player.dashTimeRemaining > 0
+    || now < player.dashCooldownUntil) return;
 
-  player.dashDirection.copy(getLookDirection());
-  player.stamina = Math.max(0, player.stamina - dashCost);
-  player.dashUntil = now + 0.18;
-  if (Math.abs(player.dashDirection.y) > 0.08) {
-    player.velocityY = player.dashDirection.y * 18 * 0.52;
-    player.grounded = false;
+  const forwardInput = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'));
+  const sideInput = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'));
+  moveForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  moveRight.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  player.dashDirection.set(0, 0, 0);
+
+  if (forwardInput || sideInput) {
+    player.dashDirection.addScaledVector(moveForward, forwardInput);
+    player.dashDirection.addScaledVector(moveRight, sideInput).normalize();
+  } else {
+    player.dashDirection.copy(moveForward);
   }
+
+  player.stamina = Math.max(0, player.stamina - dashCost);
+  player.dashTimeRemaining = 0.22;
+  player.dashCooldownUntil = now + 0.38;
   playChime(430);
 }
 
@@ -884,6 +995,8 @@ $('menu-button').addEventListener('click', () => {
   state.started = false;
   player.position.copy(spawn);
   player.velocityY = 0;
+  player.dashTimeRemaining = 0;
+  player.dashDirection.set(0, 0, 0);
   $('lore-card').hidden = true;
   setMode('menu');
 });
