@@ -18,6 +18,8 @@ worldScene.fog = new THREE.Fog('#a9c2c1', 75, 190);
 
 const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 250);
 camera.rotation.order = 'YXZ';
+camera.position.set(0, 12, 38);
+camera.lookAt(0, 8, 0);
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
@@ -75,6 +77,7 @@ const state = {
 };
 
 const spawn = new THREE.Vector3(0, 8, 20);
+const loadingStartedAt = performance.now();
 const wellPosition = new THREE.Vector3(0, 8, 0);
 const keepsakePosition = new THREE.Vector3(4.5, 8.15, 0.8);
 let keepsake;
@@ -88,11 +91,14 @@ function showScreen(name) {
 
 function setMode(mode) {
   state.mode = mode;
+  document.body.dataset.mode = mode;
   $('hud').hidden = mode !== 'playing';
   if (mode === 'menu') showScreen('menu');
   else if (mode === 'paused') showScreen('pause');
   else if (mode === 'loading') showScreen('loading');
   else if (mode === 'error') showScreen('error');
+  else if (mode === 'settings') showScreen('settings');
+  else if (mode === 'inventory') showScreen('inventory');
   else if (mode === 'playing') {
     for (const element of Object.values(screens)) element.hidden = true;
   }
@@ -152,15 +158,12 @@ function updateSettingsLabels() {
 
 function openSettings(returnTo) {
   state.settingsReturn = returnTo;
-  showScreen('settings');
-  $('hud').hidden = true;
+  pressed.clear();
   setMode('settings');
-  showScreen('settings');
 }
 
 function closeSettings() {
-  if (state.settingsReturn === 'paused') setMode('paused');
-  else setMode('menu');
+  setMode(state.settingsReturn === 'paused' ? 'paused' : 'menu');
 }
 
 function createKeepsake() {
@@ -230,6 +233,11 @@ function buildCollision() {
 }
 
 function loadVillage() {
+  state.mode = 'loading';
+  document.body.dataset.mode = 'loading';
+  $('loading-message').textContent = 'Finding the way into the village…';
+  $('loading-progress').style.width = '3%';
+  $('loading-percent').textContent = 'PLEASE WAIT';
   const loader = new GLTFLoader();
   const assetUrl = new URL('../assets/worlds/fantasy-market-village.glb', import.meta.url).href;
   loader.load(
@@ -244,18 +252,36 @@ function loadVillage() {
       });
       worldScene.add(village);
       buildCollision();
+      const spawnGround = findGround(spawn.x, spawn.z, spawn.y);
+      if (spawnGround !== null) {
+        spawn.y = spawnGround;
+        player.position.copy(spawn);
+      }
+      const wellGround = findGround(wellPosition.x, wellPosition.z, spawn.y + 5);
+      if (wellGround !== null) wellPosition.y = wellGround;
+      const keepsakeGround = findGround(keepsakePosition.x, keepsakePosition.z, spawn.y + 5);
+      if (keepsakeGround !== null) keepsakePosition.y = keepsakeGround + 0.15;
       keepsake = createKeepsake();
       state.loaded = true;
       loadingProgress = 1;
       $('loading-message').textContent = 'The village is ready.';
       $('loading-progress').style.width = '100%';
-      setTimeout(() => setMode('menu'), 500);
+      $('loading-percent').textContent = '100%';
+      const minimumLoadingTime = 1500;
+      const wait = Math.max(0, minimumLoadingTime - (performance.now() - loadingStartedAt));
+      window.setTimeout(() => setMode('menu'), wait);
     },
     (event) => {
       if (event.total > 0) {
-        loadingProgress = event.loaded / event.total;
-        $('loading-progress').style.width = `${Math.max(3, loadingProgress * 100)}%`;
-        $('loading-message').textContent = `Unpacking the village · ${Math.round(loadingProgress * 100)}%`;
+        loadingProgress = Math.min(0.96, event.loaded / event.total);
+        const percent = Math.max(3, Math.round(loadingProgress * 100));
+        $('loading-progress').style.width = `${percent}%`;
+        $('loading-percent').textContent = `${percent}%`;
+        $('loading-message').textContent = percent < 55
+          ? 'Unpacking the village…'
+          : percent < 88 ? 'Finding the old roads…' : 'Almost there…';
+      } else {
+        $('loading-message').textContent = 'Preparing the village and its paths…';
       }
     },
     (error) => {
@@ -264,6 +290,17 @@ function loadVillage() {
       setMode('error');
     },
   );
+}
+
+function requestMouseCapture() {
+  try {
+    const request = canvas.requestPointerLock?.();
+    if (request && typeof request.catch === 'function') {
+      request.catch(() => notify('Click the world to capture the mouse.'));
+    }
+  } catch (error) {
+    console.warn('Mouse capture was not available:', error);
+  }
 }
 
 function startGame() {
@@ -275,6 +312,9 @@ function startGame() {
   state.inventory = [];
   player.position.copy(spawn);
   player.velocityY = 0;
+  cachedGroundHeight = null;
+  groundSampleTimer = 1;
+  lastGroundSample.set(Number.NaN, Number.NaN);
   player.yaw = 0;
   player.pitch = 0;
   player.stamina = 100;
@@ -285,14 +325,14 @@ function startGame() {
   updateInventory();
   initAudio();
   setMode('playing');
-  canvas.requestPointerLock?.();
+  requestMouseCapture();
   notify('The First Steps · Find your way through the market village.');
 }
 
 function requestResume() {
   if (!state.started) return;
   setMode('playing');
-  canvas.requestPointerLock?.();
+  requestMouseCapture();
 }
 
 function togglePause() {
@@ -497,20 +537,20 @@ function dash() {
 
 function openInventory() {
   if (state.mode !== 'playing') return;
+  pressed.clear();
   state.mode = 'inventory';
-  $('hud').hidden = true;
-  showScreen('inventory');
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  setMode('inventory');
 }
 
 function closeInventory() {
   if (state.mode !== 'inventory') return;
-  state.mode = 'playing';
-  showScreen('');
-  $('hud').hidden = false;
+  setMode('playing');
+  requestMouseCapture();
 }
 
 canvas.addEventListener('click', () => {
-  if (state.mode === 'playing' && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+  if (state.mode === 'playing' && document.pointerLockElement !== canvas) requestMouseCapture();
 });
 
 document.addEventListener('pointerlockchange', () => {
@@ -531,6 +571,7 @@ document.addEventListener('keydown', (event) => {
     if (state.loreOpen) {
       state.loreOpen = false;
       $('lore-card').hidden = true;
+      return;
     }
     if (state.mode === 'playing') togglePause();
     else if (state.mode === 'inventory') closeInventory();
@@ -582,7 +623,10 @@ $('pause-settings-button').addEventListener('click', () => openSettings('paused'
 $('settings-back-button').addEventListener('click', closeSettings);
 $('menu-button').addEventListener('click', () => {
   if (document.pointerLockElement === canvas) document.exitPointerLock();
+  pressed.clear();
   state.started = false;
+  player.position.copy(spawn);
+  player.velocityY = 0;
   $('lore-card').hidden = true;
   setMode('menu');
 });
@@ -592,6 +636,7 @@ $('lore-close-button').addEventListener('click', () => {
   state.loreOpen = false;
   $('lore-card').hidden = true;
 });
+$('retry-button').addEventListener('click', () => window.location.reload());
 $('sensitivity').addEventListener('input', (event) => {
   state.sensitivity = Number(event.target.value);
   localStorage.setItem('false-trails-sensitivity', String(state.sensitivity));
@@ -603,6 +648,21 @@ $('volume').addEventListener('input', (event) => {
   updateSettingsLabels();
 });
 
+function updateMenuCamera(now) {
+  if (state.mode !== 'menu' && state.mode !== 'loading') return;
+  const drift = now * 0.12;
+  camera.position.set(
+    spawn.x + Math.sin(drift) * 1.15,
+    spawn.y + 4.7 + Math.sin(drift * 0.7) * 0.22,
+    spawn.z + 18
+  );
+  camera.lookAt(
+    spawn.x + Math.sin(drift * 0.55) * 0.45,
+    spawn.y + 0.25,
+    spawn.z - 17
+  );
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const frameTime = performance.now();
@@ -610,6 +670,7 @@ function animate() {
   lastFrameTime = frameTime;
   const now = frameTime / 1000;
   updatePlayer(dt, now);
+  updateMenuCamera(now);
   renderer.render(worldScene, camera);
 }
 
