@@ -207,28 +207,52 @@ function buildCollision() {
   if (!modelRoot) return;
 
   modelRoot.updateMatrixWorld(true);
+  const meshRecords = [];
+
   modelRoot.traverse((object) => {
     if (!object.isMesh) return;
-    const lowerName = `${object.name} ${object.parent?.name || ''}`.toLowerCase();
-    if (lowerName.includes('ground') || lowerName.includes('terrain')) {
+
+    const names = [];
+    for (let parent = object; parent && parent !== modelRoot.parent; parent = parent.parent) {
+      if (parent.name) names.push(parent.name);
+    }
+    const lowerName = names.join(' ').toLowerCase();
+    const bounds = new THREE.Box3().setFromObject(object);
+    if (bounds.isEmpty()) return;
+    const size = bounds.getSize(new THREE.Vector3());
+    const record = { object, bounds, size, lowerName };
+    meshRecords.push(record);
+
+    if (/ground|terrain|floor|walkway|road|path|landscape/.test(lowerName)) {
       groundMeshes.push(object);
     }
   });
 
-  let candidates = modelRoot.children;
-  if (candidates.length === 1 && candidates[0].children.length > 20) {
-    candidates = candidates[0].children;
+  // Some downloaded village models use generic names such as "Plane" for the terrain.
+  // When names are unhelpful, identify broad, flat meshes by their actual dimensions.
+  if (groundMeshes.length === 0) {
+    const broadSurfaces = meshRecords
+      .filter(({ size }) => size.x > 12 && size.z > 12 && size.y < 4)
+      .sort((a, b) => (b.size.x * b.size.z) - (a.size.x * a.size.z));
+    if (broadSurfaces.length) {
+      const largestArea = broadSurfaces[0].size.x * broadSurfaces[0].size.z;
+      for (const record of broadSurfaces) {
+        const area = record.size.x * record.size.z;
+        if (area < largestArea * 0.28 || groundMeshes.length >= 8) break;
+        groundMeshes.push(record.object);
+      }
+    }
   }
-  for (const object of candidates) {
-    const lowerName = object.name.toLowerCase();
-    if (lowerName.includes('ground') || lowerName.includes('terrain')) continue;
-    if (/flower|grass|leaf|bush|shrub|crop|vegetable|mushroom/.test(lowerName)) continue;
-    const bounds = new THREE.Box3().setFromObject(object);
-    if (bounds.isEmpty()) continue;
-    const size = bounds.getSize(new THREE.Vector3());
+
+  const groundSet = new Set(groundMeshes);
+  for (const { object, bounds, size, lowerName } of meshRecords) {
+    if (groundSet.has(object)) continue;
+    if (/flower|grass|leaf|bush|shrub|crop|vegetable|mushroom|particle|decal/.test(lowerName)) continue;
     if (size.x < 0.22 && size.z < 0.22) continue;
     if (size.y < 0.12) continue;
-    colliders.push(bounds);
+    // Ignore unusually broad, flat meshes: these are landscape pieces, not walls.
+    if (size.x > 35 && size.z > 35 && size.y < 4) continue;
+    if (colliders.length < 700) colliders.push(bounds);
   }
 }
 
