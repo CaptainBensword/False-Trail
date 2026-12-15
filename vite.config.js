@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-const repositoryName = process.env.GITHUB_REPOSITORY?.split('/')[1] || 'False-Trail';
-const base = process.env.GITHUB_ACTIONS === 'true' ? `/${repositoryName}/` : '/';
-
-export default defineConfig({ base });
+// Relative asset paths keep the build working at the GitHub Pages project URL.
+export default defineConfig({
+  base: './',
+});

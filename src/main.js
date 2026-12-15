@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import './style.css';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world');

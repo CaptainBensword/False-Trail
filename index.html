@@ -9,6 +9,32 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./src/style.css">
+  <style>
+    html,body,#game{width:100%;height:100%;margin:0;overflow:hidden}
+    body{min-width:320px;background:#111015;color:#eee8da;font-family:Arial,sans-serif}
+    #game{position:relative;isolation:isolate;overflow:hidden;background:#111015}
+    #world{position:absolute;inset:0;z-index:-2;width:100%;height:100%;display:block}
+    .screen{position:absolute;inset:0;z-index:3;display:grid}
+    .screen[hidden],[hidden]{display:none!important}
+    .loading-screen{place-content:center;justify-items:center;text-align:center;padding:60px 24px;background:radial-gradient(ellipse at center,#1d1a22,#111015 75%)}
+    .loading-sigil{width:104px;height:104px;margin-bottom:25px}
+    .loading-sigil svg{display:block;width:100%;height:100%}
+    .loading-screen h1{color:#eee8da;font-size:clamp(42px,7vw,70px)}
+    .loading-screen h1 span{color:#d4b274}
+  </style>
+  <script>
+    window.addEventListener('error', function(event) {
+      var message = document.getElementById('loading-message');
+      if (message) message.textContent = 'The game encountered a startup error. Please reload and try again.';
+      console.error('False Trails startup error:', event.message);
+    });
+    window.addEventListener('unhandledrejection', function(event) {
+      var message = document.getElementById('loading-message');
+      if (message) message.textContent = 'The game could not finish starting. Please reload and try again.';
+      console.error('False Trails startup error:', event.reason);
+    });
+  </script>
   <title>False Trails</title>
 </head>
 <body>
@@ -21,7 +47,7 @@
       <div class="loading-topline"><span>AN ADVENTURE BY TALON</span><span>FIRST STEPS · BUILD 01</span></div>
       <div class="loading-center">
         <div class="loading-sigil" aria-hidden="true">
-          <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" class="sigil-ring"/><circle cx="60" cy="60" r="37" class="sigil-ring inner"/><path d="M60 7 70 48 113 60 70 72 60 113 50 72 7 60 50 48Z" class="sigil-star"/><path d="M60 25 67 57 60 67 53 57Z" class="sigil-core"/><path d="M60 80c-12-13-9-25 2-34 9-8 11-15 5-23" class="sigil-path"/></svg>
+          <svg width="120" height="120" viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" fill="none" class="sigil-ring"/><circle cx="60" cy="60" r="37" class="sigil-ring inner"/><path d="M60 7 70 48 113 60 70 72 60 113 50 72 7 60 50 48Z" class="sigil-star"/><path d="M60 25 67 57 60 67 53 57Z" class="sigil-core"/><path d="M60 80c-12-13-9-25 2-34 9-8 11-15 5-23" class="sigil-path"/></svg>
         </div>
         <p class="eyebrow">A VILLAGE WAITS BEYOND THE TRAIL</p>
         <h1>False <span>Trails</span></h1>
@@ -138,6 +164,6 @@
       </div>
     </div>
   </main>
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
